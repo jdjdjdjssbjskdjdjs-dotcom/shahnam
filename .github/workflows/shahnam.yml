@@ -1,0 +1,32 @@
+name: Build Shahnam APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PKG: ir.shahnam.messenger
+      NDK: 27.2.12479018
+      API_ID: ${{ secrets.API_ID }}
+      API_HASH: ${{ secrets.API_HASH }}
+    steps:
+      - name: Get source
+        run: git clone --recursive --shallow-submodules --depth 1 https://github.com/TelegramMessenger/Telegram-Android.git app
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK and NDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "ndk;$NDK"
+
+      - name: Rename to Shahnam
+        working-directory: app
+        run: |
+          test -n "$API_ID" && test -n "$API_HASH" || { echo "Add API_ID and API_HASH sec
