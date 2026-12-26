@@ -28,5 +28,39 @@ jobs:
 
       - name: Rename to Shahnam
         working-directory: app
+        shell: python
         run: |
-          test -n "$API_ID" && test -n "$API_HASH" || { echo "Add API_ID and API_HASH sec
+          import os, re, pathlib
+          api_id = os.environ.get('API_ID', '').strip()
+          api_hash = os.environ.get('API_HASH', '').strip()
+          pkg = os.environ['PKG']
+          if not api_id.isdigit() or not re.fullmatch('[0-9a-f]{32}', api_hash):
+              raise SystemExit('Check the API_ID and API_HASH secrets')
+
+          def edit(path, pattern, repl):
+              p = pathlib.Path(path)
+              old = p.read_text(encoding='utf-8')
+              new = re.sub(pattern, repl, old, flags=re.M)
+              p.write_text(new, encoding='utf-8')
+              return new != old
+
+          java = 'TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java'
+          edit(java, r'(APP_ID *= *)[0-9]+;', lambda m: m[1] + api_id + ';')
+          edit(java, r'(APP_HASH *= *)"[^"]*";', lambda m: m[1] + '"' + api_hash + '";')
+          edit('gradle.properties', r'^APP_PACKAGE=.*', 'APP_PACKAGE=' + pkg)
+          for f in pathlib.Path('.').rglob('google-services.json'):
+              edit(f, r'org\.telegram\.messenger', pkg)
+          for f in pathlib.Path('.').rglob('strings*.xml'):
+              edit(f, r'(<string name="AppName(?:Beta)?">)[^<]*(</string>)', lambda m: m[1] + 'شهنام' + m[2])
+
+      - name: Build
+        working-directory: app
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_App:assembleAfatDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx6g
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shahnam-apk
+          path: app/TMessagesProj_App/build/outputs/apk/**/*.apk
+          if-no-files-found: error
